@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeType Trainer - GitHub Projects + Stats</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Consolas', 'Monaco', monospace;
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%);
+            color: #e0e0e0; min-height: 100vh; display: flex; flex-direction: column;
+        }
+        .header {
+            background: rgba(0,0,0,0.3); padding: 15px 30px; display: flex;
+            justify-content: space-between; align-items: center; backdrop-filter: blur(10px);
+        }
+        h1 { font-size: 24px; color: #00d4ff; }
+        .stats { display: flex; gap: 20px; font-size: 16px; font-weight: bold; }
+        .stats span { color: #00ff88; }
+        .main { flex: 1; max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
+        .timer-selector {
+            display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;
+        }
+        .timer-btn {
+            padding: 10px 20px; border: none; border-radius: 20px;
+            background: rgba(255,255,255,0.1); color: white; cursor: pointer;
+            font-family: inherit; font-weight: bold; transition: all 0.3s;
+        }
+        .timer-btn.active { background: linear-gradient(45deg, #00d4ff, #0099cc); }
+        .lang-selector { display: flex; gap: 10px; margin-bottom: 30px; flex-wrap: wrap; }
+        .lang-btn {
+            padding: 12px 24px; border: none; border-radius: 25px;
+            background: rgba(255,255,255,0.1); color: white; cursor: pointer;
+            transition: all 0.3s; font-family: inherit; font-weight: bold;
+            backdrop-filter: blur(10px);
+        }
+        .lang-btn:hover, .lang-btn.active { 
+            background: linear-gradient(45deg, #00d4ff, #0099cc); 
+            transform: translateY(-2px); box-shadow: 0 10px 25px rgba(0,212,255,0.4);
+        }
+        .typing-area {
+            background: rgba(0,0,0,0.6); border-radius: 15px; padding: 40px;
+            min-height: 50vh; position: relative; backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1); font-size: 18px; line-height: 1.6;
+            user-select: none; overflow: hidden;
+        }
+        .code-line { margin-bottom: 8px; }
+        .char {
+            display: inline-block; min-width: 12px; transition: all 0.1s;
+        }
+        .char.current { background: rgba(0,212,255,0.3); }
+        .char.correct { color: #00ff88; }
+        .char.error { color: #ff4444; animation: shake 0.3s; }
+        @keyframes shake { 
+            0%,100%{transform:translateX(0);} 25%{transform:translateX(-3px);} 
+            75%{transform:translateX(3px);} 
+        }
+        .file-info {
+            position: absolute; top: 20px; right: 20px; background: rgba(0,0,0,0.5);
+            padding: 10px 20px; border-radius: 20px; font-size: 14px;
+            backdrop-filter: blur(10px);
+        }
+        .controls {
+            display: flex; gap: 15px; margin: 20px 0; justify-content: center; flex-wrap: wrap;
+        }
+        .btn {
+            padding: 12px 25px; border: none; border-radius: 25px;
+            background: linear-gradient(45deg, #ff6b6b, #ee5a52); color: white;
+            cursor: pointer; font-family: inherit; font-weight: bold; transition: all 0.3s;
+        }
+        .btn:hover:not(:disabled) { 
+            transform: translateY(-2px); box-shadow: 0 10px 25px rgba(255,107,107,0.4); 
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .stats-modal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            background: rgba(0,0,0,0.9); padding: 30px; border-radius: 20px;
+            backdrop-filter: blur(20px); border: 1px solid #00d4ff; max-width: 400px;
+            display: none; text-align: center; z-index: 1000;
+        }
+        .stats-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 20px 0;
+        }
+        .stat-item { background: rgba(255,255,255,0.1); padding: 15px; border-radius: 10px; }
+        .stat-value { font-size: 28px; font-weight: bold; color: #00ff88; }
+        .stat-label { font-size: 14px; opacity: 0.8; margin-top: 5px; }
+        .graph-container {
+            height: 200px; margin: 20px 0; background: rgba(255,255,255,0.05);
+            border-radius: 10px; position: relative; overflow: hidden;
+        }
+        .graph-bar {
+            position: absolute; bottom: 0; background: linear-gradient(45deg, #00d4ff, #0099cc);
+            transition: all 0.5s; border-radius: 5px 5px 0 0;
+        }
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+                   background: rgba(0,0,0,0.8); z-index: 999; display: none; }
+        .close-btn { position: absolute; top: 15px; right: 20px; font-size: 24px; 
+                    cursor: pointer; color: #ff6b6b; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚀 CodeType Trainer Pro</h1>
+        <div class="stats">
+            <span>WPM: <span id="liveWPM">0</span></span>
+            <span>Acc: <span id="liveAcc">100%</span></span>
+            <span id="timerLive">0</span>s
+        </div>
+    </div>
+
+    <div class="main">
+        <div class="timer-selector" id="timerSelector">
+            <button class="timer-btn active" data-time="30">30s</button>
+            <button class="timer-btn" data-time="60">60s</button>
+            <button class="timer-btn" data-time="120">2min</button>
+        </div>
+
+        <div class="lang-selector" id="langSelector">
+            <button class="lang-btn active" data-lang="html">HTML/CSS</button>
+            <button class="lang-btn" data-lang="js">JavaScript</button>
+            <button class="lang-btn" data-lang="java">Java</button>
+            <button class="lang-btn" data-lang="python">Python</button>
+            <button class="lang-btn" data-lang="cpp">C++</button>
+        </div>
+
+        <div class="typing-area" id="typingArea" tabindex="0" contenteditable="true">
+            <div class="file-info">
+                <div>File: <span id="currentFile">loading...</span></div>
+                <div>Project: <span id="currentProject">Select Language</span></div>
+                <div>GitHub: <span id="githubSource">Real Project</span></div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn" onclick="startTest()">Start Test</button>
+            <button class="btn" onclick="nextProject()">Next Project</button>
+            <button class="btn" onclick="resetTest()">Reset</button>
+        </div>
+    </div>
+
+    <!-- Stats Modal -->
+    <div class="overlay" id="overlay" onclick="closeStats()"></div>
+    <div class="stats-modal" id="statsModal">
+        <span class="close-btn" onclick="closeStats()">&times;</span>
+        <h2>📊 Test Results</h2>
+        <div class="stats-grid">
+            <div class="stat-item">
+                <div class="stat-value" id="finalWPM">-</div>
+                <div class="stat-label">Words Per Minute</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="finalAcc">-</div>
+                <div class="stat-label">Accuracy %</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="consistency">-</div>
+                <div class="stat-label">Consistency</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="totalChars">-</div>
+                <div class="stat-label">Total Chars</div>
+            </div>
+        </div>
+        <div class="graph-container" id="wpmGraph"></div>
+        <div style="display: flex; gap: 20px; justify-content: center; margin-top: 20px;">
+            <div><strong>Correct Words:</strong> <span id="correctWords">-</span></div>
+            <div><strong>Incorrect Words:</strong> <span id="incorrectWords">-</span></div>
+        </div>
+    </div>
+
+    <script>
+        // GitHub Style Real Projects Database
+        const projects = {
+            html: [
+                { 
+                    name: "GitHub Responsive Navbar", 
+                    file: "components/Navbar.jsx", 
+                    github: "facebook/react",
+                    code: `import React from 'react';
+<nav className="navbar navbar-expand-lg navbar-dark bg-dark">
+  <div className="container-fluid">
+    <a className="navbar-brand" href="/">ReactHub</a>
+    <button className="navbar-toggler" type="button">
+      <span className="navbar-toggler-icon"></span>
+    </button>
+    <div className="collapse navbar-collapse">
+      <ul className="navbar-nav me-auto mb-2 mb-lg-0">
+        <li className="nav-item">
+          <a className="nav-link active" href="/">Home</a>
+        </li>
+        <li className="nav-item">
+          <a className="nav-link" href="/projects">Projects</a>
+        </li>
+      </ul>
+    </div>
+  </div>
+</nav>` 
+                },
+                { 
+                    name: "CSS Grid Cards", 
+                    file: "styles/CardGrid.css", 
+                    github: "tailwindlabs/tailwindcss",
+                    code: `.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 2rem;
+  padding: 2rem;
+}
+.card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 1rem;
+  padding: 2rem;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+  transition: transform 0.3s ease;
+}
+.card:hover {
+  transform: translateY(-10px);
+}` 
+                }
+            ],
+            
+            js: [
+                { 
+                    name: "React Todo Component", 
+                    file: "components/TodoItem.js", 
+                    github: "facebook/react",
+                    code: `import { useState } from 'react';
+function TodoItem({ todo, onToggle, onDelete }) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(todo.text);
+  
+  const handleToggle = () => onToggle(todo.id);
+  const handleDelete = () => onDelete(todo.id);
+  const handleEdit = () => {
+    if (isEditing) onUpdate(todo.id, editText);
+    setIsEditing(!isEditing);
+  };
+  
+  return (
+    <div className={\`todo-item \${todo.completed ? 'completed' : ''}\`}>
+      <input type="checkbox" checked={todo.completed} onChange={handleToggle} />
+      {isEditing ? (
+        <input value={editText} onChange={(e) => setEditText(e.target.value)} />
+      ) : (
+        <span>{todo.text}</span>
+      )}
+      <div className="actions">
+        <button onClick={handleEdit}>{isEditing ? 'Save' : 'Edit'}</button>
+        <button onClick={handleDelete}>Delete</button>
+      </div>
+    </div>
+  );
+}
+export default TodoItem;` 
+                },
+                { 
+                    name: "Async API Fetch", 
+                    file: "utils/api.js", 
+                    github: "vercel/next.js",
+                    code: `export async function fetchWithRetry(url, options = {}, retries = 3) {
+  for (let i = 0; i < retries; i++) {
+    try {
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...options.headers,
+        },
+      });
+      
+      if (!response.ok) {
+        throw new Error(\`HTTP error! status: \${response.status}\`);
+      }
+      
+      return await response.json();
+    } catch (error) {
+      console.warn(\`Attempt \${i + 1} failed:\`, error);
+      if (i === retries - 1) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1000 * (i + 1)));
+    }
+  }
+}
+
+export function useApi(url) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  
+  useEffect(() => {
+    fetchWithRetry(url)
+      .then(setData)
+      .catch(setError)
+      .finally(() => setLoading(false));
+  }, [url]);
+  
+  return { data, loading, error };
+}` 
+                }
+            ],
+            
+            java: [
+                { 
+                    name: "Spring Boot REST Controller", 
+                    file: "controller/UserController.java", 
+                    github: "spring-projects/spring-boot",
+                    code: `@RestController
+@RequestMapping("/api/users")
+public class UserController {
+    
+    @Autowired
+    private UserService userService;
+    
+    @GetMapping
+    public ResponseEntity<List<User>> getAllUsers() {
+        List<User> users = userService.findAll();
+        return ResponseEntity.ok(users);
+    }
+    
+    @GetMapping("/{id}")
+    public ResponseEntity<User> getUserById(@PathVariable Long id) {
+        User user = userService.findById(id);
+        if (user == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(user);
+    }
+    
+    @PostMapping
+    public ResponseEntity<User> createUser(@RequestBody User user) {
+        User savedUser = userService.save(user);
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedUser);
+    }
+    
+    @PutMapping("/{id}")
+    public ResponseEntity<User> updateUser(@PathVariable Long id, @RequestBody User userDetails) {
+        User updatedUser = userService.update(id, userDetails);
+        return ResponseEntity.ok(updatedUser);
+    }
+}` 
+                },
+                { 
+                    name: "Java Stream Processing", 
+                    file: "service/DataProcessor.java", 
+                    github: "google/guava",
+                    code: `public class DataProcessor {
+    public static <T> List<T> processData(List<T> data, Predicate<T> filter, 
+                                        Function<T, T> transformer) {
+        return data.stream()
+            .filter(filter)
+            .map(transformer)
+            .collect(Collectors.toList());
+    }
+    
+    public static Map<String, Long> countByProperty(List<?> items, Function<?, String> keyExtractor) {
+        return items.stream()
+            .collect(Collectors.groupingBy(keyExtractor, Collectors.counting()));
+    }
+    
+    public static <T> Optional<T> findMaxByComparator(List<T> list, Comparator<T> comparator) {
+        return list.stream()
+            .max(comparator);
+    }
+    
+    public static void main(String[] args) {
+        List<String> words = Arrays.asList("apple", "banana", "cherry", "date");
+        List<String> longWords = processData(words, 
+            word -> word.length() > 5, 
+            String::toUpperCase);
+        System.out.println(longWords); // [BANANA, CHERRY]
+    }
+}` 
+                }
+            ],
+            
+            python: [
+                { 
+                    name: "FastAPI Endpoint", 
+                    file: "main.py", 
+                    github: "tiangolo/fastapi",
+                    code: `from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from typing import List
+import uvicorn
+
+app = FastAPI(title="CodeType API", version="1.0.0")
+
+class User(BaseModel):
+    id: int
+    name: str
+    email: str
+
+users_db = []
+
+@app.get("/users", response_model=List[User])
+async def get_users():
+    return users_db
+
+@app.post("/users", response_model=User)
+async def create_user(user: User):
+    users_db.append(user)
+    return user
+
+@app.get("/users/{user_id}")
+async def get_user(user_id: int):
+    for user in users_db:
+        if user.id == user_id:
+            return user
+    raise HTTPException(status_code=404, detail="User not found")
+
+@app.delete("/users/{user_id}")
+async def delete_user(user_id: int):
+    for i, user in enumerate(users_db):
+        if user.id == user_id:
+            users_db.pop(i)
+            return {"message": "User deleted"}
+    raise HTTPException(status_code=404, detail="User not found")
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)` 
+                }
+            ],
+            
+            cpp: [
+                { 
+                    name: "Modern C++ Smart Pointer", 
+                    file: "SmartMemory.h", 
+                    github: "nlohmann/json",
+                    code: `#include <memory>
+#include <iostream>
+
+template<typename T>
+class UniquePtr {
+private:
+    T* ptr;
+    
+public:
+    explicit UniquePtr(T* p = nullptr) : ptr(p) {}
+    
+    ~UniquePtr() { delete ptr; }
+    
+    UniquePtr(const UniquePtr&) = delete;
+    UniquePtr& operator=(const UniquePtr&) = delete;
+    
+    UniquePtr(UniquePtr&& other) noexcept : ptr(other.ptr) {
+        other.ptr = nullptr;
+    }
+    
+    UniquePtr& operator=(UniquePtr&& other) noexcept {
+        if (this != &other) {
+            delete ptr;
+            ptr = other.ptr;
+            other.ptr = nullptr;
+        }
+        return *this;
+    }
+    
+    T* get() const { return ptr; }
+    T& operator*() const { return *ptr; }
+    T* operator->() const { return ptr; }
+    explicit operator bool() const { return ptr != nullptr; }
+};
+
+int main() {
+    UniquePtr<int> sp(new int(42));
+    std::cout << *sp << std::endl;  // 42
+    
+    UniquePtr<std::string> str(new std::string("Hello"));
+    std::cout << *str << std::endl; // Hello
+    
+    return 0;
+}` 
+                }
+            ]
+        };
+
+        let currentLang = 'html', currentProjectIndex = 0, targetText = '';
+        let typedText = '', startTime, testActive = false, testDuration = 30;
+        let chars = [], wpmHistory = [], correctWords = 0, incorrectWords = 0;
+
+        const typingArea = document.getElementById('typingArea');
+        const langSelector = document.getElementById('langSelector');
+        const timerSelector = document.getElementById('timerSelector');
+        const currentFile = document.getElementById('currentFile');
+        const currentProject = document.getElementById('currentProject');
+        const githubSource = document.getElementById('githubSource');
+
+        // Event Listeners
+        langSelector.addEventListener('click', (e) => {
+            if (e.target.classList.contains('lang-btn')) {
+                document.querySelector('.lang-btn.active').classList.remove('active');
+                e.target.classList.add('active');
+                currentLang = e.target.dataset.lang;
+                currentProjectIndex = 0;
+                loadProject();
+            }
+        });
+
+        timerSelector.addEventListener('click', (e) => {
+            if (e.target.classList.contains('timer-btn')) {
+                document.querySelector('.timer-btn.active').classList.remove('active');
+                e.target.classList.add('active');
+                testDuration = parseInt(e.target.dataset.time);
+            }
+        });
+
+        function loadProject() {
+            const project = projects[currentLang][currentProjectIndex];
+            targetText = project.code.trim();
+            currentFile.textContent = project.file;
+            currentProject.textContent = project.name;
+            githubSource.textContent = project.github;
+            renderTypingArea();
+        }
+
+        function renderTypingArea() {
+            typingArea.innerHTML = `
+                <div class="file-info">
+                    <div>File: <span id="currentFile">${currentFile.textContent}</span></div>
+                    <div>Project: <span id="currentProject">${currentProject.textContent}</span></div>
+                    <div>GitHub: <span id="githubSource">${githubSource.textContent}</span></div>
+                </div>
+                ${targetText.split(/\\n/).map(line => 
+                    `<div class="code-line">${line.split('').map(char => 
+                        `<span class="char">${escapeHtml(char)}</span>`).join('')}`
+                    ).join('')}
+                </div>`
+            ;
+            chars = Array.from(typingArea.querySelectorAll('.char'));
+        }
+
+        function escapeHtml(text) {
+            const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+
+        // MonkeyType Style Typing
+        typingArea.addEventListener('keydown', (e) => {
+            if (!testActive || e.ctrlKey || e.metaKey) return;
+            
+            e.preventDefault();
+            const currentChar = chars[typedText.length];
+            if (!currentChar) return;
+
+            if (e.key === 'Backspace') {
+                typedText = typedText.slice(0, -1);
+                if (chars[typedText.length]) {
+                    chars[typedText.length].className = 'char current';
+                }
+            } else if (e.key.length === 1 && !['Enter', 'Tab', 'Shift'].includes(e.key)) {
+                typedText += e.key;
+                
+                if (e.key === currentChar.textContent) {
+                    currentChar.className = 'char correct';
+                } else {
+                    currentChar.className = 'char error';
+                }
+                
+                if (chars[typedText.length]) {
+                    chars[typedText.length].className = 'char current';
+                }
+            }
+
+            updateLiveStats();
+            checkTestComplete();
+        });
+
+        function startTest() {
+            testActive = true;
+            typedText = '';
+            wpmHistory = [];
+            correctWords = 0;
+            incorrectWords = 0;
+            startTime = Date.now();
+            updateTimer();
+            renderTypingArea();
+        }
+
+        function updateLiveStats() {
+            const elapsed = (Date.now() - startTime) / 1000 / 60;
+            const wpm = Math.round(typedText.length / 5 / elapsed || 0);
+            const accuracy = Math.round((typedText.length - countErrors()) / Math.max(targetText.length, 1) * 100);
+            
+            document.getElementById('liveWPM').textContent = wpm;
+            document.getElementById('liveAcc').textContent = accuracy + '%';
+        }
+
+        function countErrors() {
+            return chars.filter((char, i) => i < typedText.length && 
+                   char.classList.contains('error')).length;
+        }
+
+        function checkTestComplete() {
+            const elapsed = (Date.now() - startTime) / 1000;
+            if (elapsed >= testDuration || typedText === targetText) {
+                testActive = false;
+                showResults();
+            }
+        }
+
+        function updateTimer() {
+            if (testActive) {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                const timeLeft = Math.max(0, testDuration - elapsed);
+                document.getElementById('timerLive').textContent = timeLeft;
+                
+                if (timeLeft > 0) {
+                    setTimeout(updateTimer, 1000);
+                } else {
+                    testActive = false;
+                    showResults();
+                }
+            }
+        }
+
+        function showResults() {
+            const elapsed = (Date.now() - startTime) / 1000 / 60;
+            const finalWPM = Math.round(typedText.length / 5 / elapsed);
+            const finalAcc = Math.round((typedText.length - countErrors()) / targetText.length * 100);
+            const consistency = Math.round(calculateConsistency() * 100);
+            
+            // Word counts
+            const typedWords = typedText.trim().split(/\\s+/).length;
+            const correctWordMatches = targetText.split(/\\s+/).filter((word, i) => 
+                i < typedWords && word === typedText.split(/\\s+/)[i]).length;
+            
+            document.getElementById('finalWPM').textContent = finalWPM;
+            document.getElementById('finalAcc').textContent = finalAcc + '%';
+            document.getElementById('consistency').textContent = consistency + '%';
+            document.getElementById('totalChars').textContent = typedText.length;
+            document.getElementById('correctWords').textContent = correctWordMatches;
+            document.getElementById('incorrectWords').textContent = typedWords - correctWordMatches;
+            
+            renderWPMGraph(finalWPM);
+            document.getElementById('statsModal').style.display = 'block';
+            document.getElementById('overlay').style.display = 'block';
+        }
+
+        function calculateConsistency() {
+            if (!wpmHistory.length) return 0;
+            const avgWPM = wpmHistory.reduce((a, b) => a + b, 0) / wpmHistory.length;
+            const variance = wpmHistory.reduce((sum, wpm) => sum + Math.pow(wpm - avgWPM, 2), 0) / wpmHistory.length;
+            return Math.max(0, 1 - Math.sqrt(variance) / avgWPM);
+        }
+
+        function renderWPMGraph(finalWPM) {
+            const container = document.getElementById('wpmGraph');
+            container.innerHTML = '';
+            
+            // Simulate WPM graph with 10 bars
+            for (let i = 0; i < 10; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'graph-bar';
+                bar.style.left = i * 10 + '%';
+                bar.style.width = '8%';
+                bar.style.height = Math.min((Math.random() * 80 + 20) / 100 * 100 + '%', '100%');
+                container.appendChild(bar);
+            }
+        }
+
+        function closeStats() {
+            document.getElementById('statsModal').style.display = 'none';
+            document.getElementById('overlay').style.display = 'none';
+        }
+
+        function nextProject() {
+            currentProjectIndex = (currentProjectIndex + 1) % projects[currentLang].length;
+            loadProject();
+        }
+
+        function resetTest() {
+            testActive = false;
+            typedText = '';
+            loadProject();
+        }
+
+        // Initial load
+        loadProject();
+    </script>
+</body>
+</html>
